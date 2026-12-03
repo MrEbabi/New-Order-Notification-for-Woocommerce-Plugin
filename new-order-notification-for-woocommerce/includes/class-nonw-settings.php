@@ -13,6 +13,9 @@ class NONW_Settings
 
     public static function register()
     {
+        if (!function_exists('wc_get_order_statuses')) {
+            return;
+        }
 
         register_setting(
             'nonw_settings_group',
@@ -117,22 +120,44 @@ class NONW_Settings
             'order_header' => 'Order Notification - New Order',
             'order_text' => 'Check Order Details:',
             'confirm' => 'ACKNOWLEDGE THIS NOTIFICATION',
-            'statuses' => array_keys(wc_get_order_statuses()),
-            'roles' => array_keys(wp_roles()->roles),
-            'product_ids' => wc_get_products(['limit' => -1, 'return' => 'ids']),
+            'statuses' => function_exists('wc_get_order_statuses') ? array_keys(wc_get_order_statuses()) : [],
+            'roles' => ['administrator', 'shop_manager'],
+            // An empty filter means all products, including products added later.
+            'product_ids' => [],
             'show_order_num' => 20
         ];
     }
 
     public static function sanitize($input)
     {
-        foreach ($input as &$v) {
-            if (is_array($v)) {
-                $v = array_map('sanitize_text_field', $v);
-            } else {
-                $v = sanitize_text_field($v);
-            }
+        $input = is_array($input) ? $input : [];
+        $defaults = self::defaults();
+        $output = $defaults;
+        foreach (['order_header', 'order_text', 'confirm'] as $key) {
+            $output[$key] = isset($input[$key]) && is_scalar($input[$key])
+                ? sanitize_text_field($input[$key]) : $defaults[$key];
         }
-        return $input;
+        $output['mp3_url'] = isset($input['mp3_url']) && is_string($input['mp3_url'])
+            ? esc_url_raw($input['mp3_url'], ['http', 'https']) : '';
+        $output['refresh_time'] = max(1, min(3600, (int) ($input['refresh_time'] ?? 30)));
+        $output['show_order_num'] = max(1, min(200, (int) ($input['show_order_num'] ?? 20)));
+        $output['statuses'] = array_values(array_intersect(
+            array_filter((array) ($input['statuses'] ?? []), 'is_string'), $defaults['statuses']
+        ));
+        $output['roles'] = array_values(array_intersect(
+            array_filter((array) ($input['roles'] ?? []), 'is_string'), array_keys(wp_roles()->roles)
+        ));
+        $ids = $input['product_ids'] ?? [];
+        $ids = is_string($ids) ? preg_split('/[\s,]+/', $ids, -1, PREG_SPLIT_NO_EMPTY) : (array) $ids;
+        $output['product_ids'] = array_values(array_unique(array_filter(array_map(
+            'absint', array_filter($ids, 'is_scalar')
+        ))));
+        // Retain the old independent table filter when it exists.
+        if (isset($input['show_order_statuses'])) {
+            $output['show_order_statuses'] = array_values(array_intersect(
+                array_filter((array) $input['show_order_statuses'], 'is_string'), $defaults['statuses']
+            ));
+        }
+        return $output;
     }
 }

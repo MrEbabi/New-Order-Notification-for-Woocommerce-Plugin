@@ -3,6 +3,7 @@ if (!defined('ABSPATH')) exit;
 
 class NONW_Settings_Page
 {
+    private static $hook_suffix = '';
 
     public static function init()
     {
@@ -12,7 +13,7 @@ class NONW_Settings_Page
 
     public static function menu()
     {
-        add_submenu_page(
+        self::$hook_suffix = add_submenu_page(
             'new_order_notification',
             'Settings',
             'Settings',
@@ -22,8 +23,12 @@ class NONW_Settings_Page
         );
     }
 
-    public static function scripts()
+    public static function scripts($hook_suffix)
     {
+        if (!$hook_suffix || self::$hook_suffix !== $hook_suffix) {
+            return;
+        }
+
         wp_enqueue_script('jquery');
         wp_add_inline_script('jquery', "
             jQuery(function($){
@@ -42,6 +47,9 @@ class NONW_Settings_Page
 
     public static function render()
     {
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('You are not allowed to change settings.', 'new-order-notification-for-woocommerce'));
+        }
         ?>
         <div class="wrap">
             <h1>New Order Notification – Settings</h1>
@@ -68,7 +76,7 @@ class NONW_Settings_Page
 
                 <div id="tab-preview" class="nonw-tab-content">
                     <h2>Popup Preview</h2>
-                    <button type="button" class="button button-primary">Show Preview</button>
+                    <button id="nonw-preview-settings" type="button" class="button button-primary">Show Preview</button>
                 </div>
 
                 <?php submit_button('Save Settings'); ?>
@@ -84,10 +92,27 @@ class NONW_Settings_Page
 
                     $.post(ajaxurl, {
                         action: 'nonw_apply_defaults',
-                        nonce: '<?php echo wp_create_nonce("nonw_defaults_nonce"); ?>'
-                    }, function () {
-                        location.reload();
+                        nonce: '<?php echo esc_js(wp_create_nonce("nonw_defaults_nonce")); ?>'
+                    }, function (response) {
+                        if (response && response.success) location.reload();
+                        else window.alert('Could not reset settings. Please reload and try again.');
+                    }).fail(function () { window.alert('Could not reset settings. Please reload and try again.'); });
+                });
+                $('#nonw-preview-settings').on('click', function () {
+                    var trigger = this;
+                    $('#nonw-settings-preview').remove();
+                    var modal = $('<div id="nonw-settings-preview" class="nonw-alert" role="dialog" aria-modal="true" aria-labelledby="nonw-settings-preview-title"></div>');
+                    var card = $('<div class="nonw-alert-card"></div>').appendTo(modal);
+                    $('<h2 id="nonw-settings-preview-title"></h2>').text($('[name="nonw_settings[order_header]"]').val()).appendTo(card);
+                    $('<p></p>').text($('[name="nonw_settings[order_text]"]').val() + ' #123').appendTo(card);
+                    var close = $('<button type="button" class="button button-primary"></button>').text($('[name="nonw_settings[confirm]"]').val() || 'OK').appendTo(card);
+                    close.on('click', function () { modal.remove(); trigger.focus(); });
+                    modal.on('keydown', function (event) {
+                        if (event.key === 'Escape') close.click();
+                        if (event.key === 'Tab') { event.preventDefault(); close.trigger('focus'); }
                     });
+                    $(document.body).append(modal);
+                    close.trigger('focus');
                 });
             });
         </script>

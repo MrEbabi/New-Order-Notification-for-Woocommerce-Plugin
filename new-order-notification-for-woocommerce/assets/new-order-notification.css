@@ -281,7 +281,7 @@
     font-size: 12px;
 }
 
-#popup-new-order-notification td, #popup-new-order-notificationn th {
+#popup-new-order-notification td, #popup-new-order-notification th {
     border: 1px solid #ddd;
     padding: 6px;
 }
@@ -330,3 +330,34 @@ a.support {
 button.support:hover, a.support:hover {
     opacity: 0.7;
 }
+
+/* Keep notifications above the WordPress toolbar, on desktop and mobile. */
+.nonw-alert {
+    position: fixed;
+    inset: 0;
+    z-index: 100100;
+    background: rgba(0, 0, 0, .7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
+}
+.nonw-alert-card {
+    background: #fff;
+    color: #1d2327;
+    border-radius: 6px;
+    padding: 24px;
+    width: 440px;
+    max-width: 100%;
+    max-height: 85vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+.nonw-alert-card audio { width: 100%; }
+.nonw-alert-card button { white-space: normal; height: auto; }
+.nonw-alert-card :focus-visible, .popupEditContent :focus-visible { outline: 2px solid #2271b1; outline-offset: 3px; }
+.popupEditModal { z-index: 100050; padding: 48px 16px 16px; box-sizing: border-box; }
+.popupEditContent { width: 640px; max-width: 100%; height: auto; max-height: 85vh; box-sizing: border-box; }
+.nonw-ack-error, .nonw-preview-error { color: #b32d2e; }

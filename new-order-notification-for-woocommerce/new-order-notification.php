@@ -2,14 +2,14 @@
 /*
 Plugin Name: New Order Notification for Woocommerce
 Description: Woocommerce custom order page with recent orders for showing a popup notification with sound when a new order received.
-Version: 2.1.0
+Version: 2.1.4
 Author: Mr.Ebabi
 Author URI: https://github.com/MrEbabi
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Text Domain: new-order-notification-for-woocommerce
-WC requires at least: 2.5
-WC tested up to: 9.9.4
+WC requires at least: 3.3
+WC tested up to: 11.3.0
 */
 
 if (!defined('ABSPATH')) {
@@ -20,7 +20,7 @@ define('NONW_PLUGIN_FILE', __FILE__);
 define('NONW_PLUGIN_BASENAME', plugin_basename(__FILE__));
 define('NONW_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('NONW_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('NONW_VERSION', '2.1.0');
+define('NONW_VERSION', '2.1.4');
 
 if (!class_exists('New_Order_Notification_For_WooCommerce')) {
 
@@ -40,7 +40,7 @@ if (!class_exists('New_Order_Notification_For_WooCommerce')) {
         {
             $this->includes();
 
-            $this->load_textdomain();
+            add_action('init', array($this, 'load_textdomain'));
 
             if (class_exists('NONW_Settings')) {
                 NONW_Settings::init();
@@ -53,7 +53,6 @@ if (!class_exists('New_Order_Notification_For_WooCommerce')) {
             add_action('admin_init', array($this, 'check_woocommerce_dependency'));
             add_filter('plugin_action_links_' . NONW_PLUGIN_BASENAME, array($this, 'settings_link'));
             add_action('admin_enqueue_scripts', array($this, 'enqueue_admin_assets'));
-            add_action('admin_head', array($this, 'inline_nonce_js'));
             add_action('before_woocommerce_init', array($this, 'declare_hpos_compatibility'));
         }
 
@@ -155,32 +154,26 @@ if (!class_exists('New_Order_Notification_For_WooCommerce')) {
 
             wp_enqueue_script('jquery');
 
-            wp_enqueue_style(
-                'nonw-fontawesome',
-                'https://use.fontawesome.com/releases/v5.8.1/css/all.css',
-                array(),
-                '5.8.1'
-            );
-        }
-
-        public function inline_nonce_js()
-        {
-            $screen = get_current_screen();
-            if (!$screen) {
-                return;
+            wp_enqueue_style('dashicons');
+            if ($screen->id === 'toplevel_page_new_order_notification' && nonw_user_can_access()) {
+                wp_enqueue_script('nonw-notifications', NONW_PLUGIN_URL . 'assets/notifications.js', array('jquery'), NONW_VERSION, true);
+                $settings = getNewOrderNotificationSettings();
+                wp_localize_script('nonw-notifications', 'NewOrderNotif', array(
+                    'ajax_url' => admin_url('admin-ajax.php'),
+                    'nonce' => wp_create_nonce('noneni_action'),
+                    'interval' => $settings['refresh_time'] * 1000,
+                    'sound_url' => $settings['mp3_url'],
+                    'strings' => array(
+                        'active' => __('New Order Alert activated.', 'new-order-notification-for-woocommerce'),
+                        'retry' => __('Connection interrupted. Retrying automatically.', 'new-order-notification-for-woocommerce'),
+                        'expired' => __('Session expired or access denied. Reload this page to continue.', 'new-order-notification-for-woocommerce'),
+                        'sound' => __('Sound was blocked or unavailable. Use the audio controls to try again.', 'new-order-notification-for-woocommerce'),
+                        'ackError' => __('Could not acknowledge the alert. Please try again.', 'new-order-notification-for-woocommerce'),
+                        'requestError' => __('The request failed. Please try again.', 'new-order-notification-for-woocommerce'),
+                        'close' => __('Close order preview', 'new-order-notification-for-woocommerce'),
+                    ),
+                ));
             }
-
-            if ($screen->id !== 'toplevel_page_new_order_notification') {
-                return;
-            }
-            ?>
-            <script type="text/javascript">
-                var NewOrderNotif = {
-                    ajax_url: "<?php echo esc_js(admin_url('admin-ajax.php')); ?>",
-                    nonce: "<?php echo esc_js(wp_create_nonce('noneni_action')); ?>"
-                };
-            </script>
-            <?php
         }
 
         public function declare_hpos_compatibility()
@@ -198,6 +191,13 @@ if (!class_exists('New_Order_Notification_For_WooCommerce')) {
 
 add_action('wp_ajax_nonw_apply_defaults', function () {
     check_ajax_referer('nonw_defaults_nonce', 'nonce');
+
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error(
+            array('message' => __('You are not allowed to change these settings.', 'new-order-notification-for-woocommerce')),
+            403
+        );
+    }
 
     update_option('nonw_settings', NONW_Settings::defaults());
 
